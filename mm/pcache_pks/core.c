@@ -179,6 +179,7 @@ static int __init pcache_pks_init(void)
 
 	static_branch_enable(&pcache_pks_enabled);
 	pcache_pks_sysfs_init();
+	pks_debug_init();
 	pr_info("page-cache protection enabled (%s)\n",
 		pks_place_backend_name());
 	return 0;

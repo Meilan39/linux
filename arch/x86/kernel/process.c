@@ -152,6 +152,9 @@ int copy_thread(unsigned long clone_flags, unsigned long sp, unsigned long arg,
 #ifdef CONFIG_ARCH_ENABLE_SUPERVISOR_PKEYS
 	/* Key access that the parent has opened is the parent's alone */
 	p->thread.pkrs = PKS_INIT_VALUE;
+#ifdef CONFIG_PCACHE_PKS_DEBUG
+	p->thread.pks_scope_depth = 0;
+#endif
 #endif
 
 #ifdef CONFIG_X86_64

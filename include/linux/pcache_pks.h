@@ -45,6 +45,10 @@ enum pcache_pks_site {
 struct pcache_pks_scope {
 	u8 old;
 	bool active;
+#ifdef CONFIG_PCACHE_PKS_DEBUG
+	u8 site;		/* PKS_NR_SITES for a clamp */
+	u64 start;
+#endif
 };
 
 #ifdef CONFIG_PCACHE_PKS
@@ -106,6 +110,42 @@ static inline bool pcache_pks_wkey_open(u32 pkrs)
 		 (PKEY_DISABLE_ACCESS | PKEY_DISABLE_WRITE));
 }
 
+#ifdef CONFIG_PCACHE_PKS_DEBUG
+#include <linux/timex.h>
+
+void pcache_pks_check_user_return(void);
+void pcache_pks_window_account(enum pcache_pks_site site, u64 cycles);
+
+static inline void pcache_pks_window_open(struct pcache_pks_scope *scope,
+					  unsigned int site)
+{
+	scope->site = site;
+	if (site < PKS_NR_SITES) {
+		scope->start = get_cycles();
+		current->thread.pks_scope_depth++;
+		current->thread.pks_last_site = site;
+		current->thread.pks_last_ip = _THIS_IP_;
+	}
+}
+
+static inline void pcache_pks_window_close(struct pcache_pks_scope *scope)
+{
+	if (scope->site < PKS_NR_SITES) {
+		if (likely(current->thread.pks_scope_depth))
+			current->thread.pks_scope_depth--;
+		pcache_pks_window_account(scope->site,
+					  get_cycles() - scope->start);
+	}
+}
+#else
+static inline void pcache_pks_check_user_return(void) {}
+static inline void pcache_pks_window_open(struct pcache_pks_scope *scope,
+					  unsigned int site)
+{
+}
+static inline void pcache_pks_window_close(struct pcache_pks_scope *scope) {}
+#endif
+
 static inline void __pcache_pks_scope_open(struct pcache_pks_scope *scope,
 					   enum pcache_pks_site site)
 {
@@ -113,6 +153,7 @@ static inline void __pcache_pks_scope_open(struct pcache_pks_scope *scope,
 	scope->active = true;
 	scope->old = pks_update_protection(PKS_KEY_PAGE_CACHE_W,
 					   PKEY_READ_WRITE);
+	pcache_pks_window_open(scope, site);
 }
 
 static inline int pcache_pks_scope_begin_file(struct pcache_pks_scope *scope,
@@ -217,9 +258,11 @@ static inline void pcache_pks_scope_clamp(struct pcache_pks_scope *scope)
 {
 	scope->active = pcache_pks_is_enabled() &&
 			pcache_pks_wkey_open(READ_ONCE(current->thread.pkrs));
-	if (unlikely(scope->active))
+	if (unlikely(scope->active)) {
 		scope->old = pks_update_protection(PKS_KEY_PAGE_CACHE_W,
 						   PKEY_DISABLE_WRITE);
+		pcache_pks_window_open(scope, PKS_NR_SITES);
+	}
 }
 
 /* Close a scope or clamp idempotently and restore prior key protection. */
@@ -228,6 +271,7 @@ static inline void pcache_pks_scope_end(struct pcache_pks_scope *scope)
 	if (unlikely(scope->active)) {
 		scope->active = false;
 		pks_update_protection(PKS_KEY_PAGE_CACHE_W, scope->old);
+		pcache_pks_window_close(scope);
 	}
 }
 
@@ -330,6 +374,7 @@ static inline void pcache_pks_scope_begin_fill(struct pcache_pks_scope *scope,
 
 static inline void pcache_pks_scope_clamp(struct pcache_pks_scope *scope) {}
 static inline void pcache_pks_scope_end(struct pcache_pks_scope *scope) {}
+static inline void pcache_pks_check_user_return(void) {}
 
 #endif /* CONFIG_PCACHE_PKS */
 

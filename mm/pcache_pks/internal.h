@@ -48,9 +48,9 @@ unsigned long pks_stat_read(enum pks_stat_item item);
 /*
  * Placement: where protected pages come from, and when their memory is
  * tagged. Exactly one backend (pool.c, zone.c, static.c or naive.c) is built
- * into a kernel and overrides these at link time. core.c holds __weak
- * defaults, so that the core links without a backend, with the protection
- * off.
+ * into a kernel and overrides these at link time. core.c and debug.c hold
+ * __weak defaults, so that the core links without a backend, with the
+ * protection off.
  */
 struct attribute;
 
@@ -63,6 +63,12 @@ const char *pks_place_backend_name(void);
 int __init pks_place_init(void);
 void pks_place_info(struct pks_place_info *info);
 const struct attribute *pks_place_extra_attr(void);
+#ifdef CONFIG_PCACHE_PKS_DEBUG
+struct seq_file;
+
+void pks_place_show_status(struct seq_file *m);
+void pks_place_show_blocks(struct seq_file *m);
+#endif
 
 /* fault.c */
 enum pks_insn_class {
@@ -95,6 +101,25 @@ void pks_flush_tlb(void (*fn)(void *), void *arg, bool flush_all);
 static inline unsigned long pks_alias_addr(unsigned long addr)
 {
 	return addr + pcache_pks_alias_delta;
+}
+
+/* debug.c */
+#ifdef CONFIG_PCACHE_PKS_DEBUG
+void pks_debug_init(void);
+void pks_audit_range(unsigned long addr, unsigned long size, int pkey);
+#else
+static inline void pks_debug_init(void) {}
+static inline void pks_audit_range(unsigned long addr, unsigned long size,
+				   int pkey)
+{
+}
+#endif
+
+/* Audit both mappings of protected memory: the direct map and the alias. */
+static inline void pks_audit_protected(unsigned long addr, unsigned long size)
+{
+	pks_audit_range(addr, size, PKS_KEY_PAGE_CACHE);
+	pks_audit_range(pks_alias_addr(addr), size, PKS_KEY_PAGE_CACHE_W);
 }
 
 #endif /* _MM_PCACHE_PKS_INTERNAL_H */
