@@ -834,6 +834,19 @@ config PCACHE_PKS_DEBUG
 
 	  If unsure, say N.
 
+config PCACHE_PKS_BASELINES
+	bool "Evaluation aids for the PKS page-cache protection"
+	depends on PCACHE_PKS
+	help
+	  Add the direct_map_4k boot parameter, which builds the direct map
+	  from 4 KiB pages, as debug_pagealloc does but without unmapping
+	  free pages. It prices the direct-map layout that per-page tagging
+	  converges to, on a kernel that tags nothing; with nogbpages it
+	  bounds what direct-map fragmentation can cost on a machine. Off
+	  unless the parameter is given.
+
+	  For evaluation kernels only. If unsure, say N.
+
 config DEVMAP_ACCESS_PROTECTION
 	bool "Access protection for memremap_pages()"
 	depends on NVDIMM_PFN
