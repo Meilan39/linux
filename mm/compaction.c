@@ -620,6 +620,13 @@ static unsigned long isolate_freepages_block(struct compact_control *cc,
 				goto isolate_fail;
 		}
 
+		/*
+		 * The pageblock may have changed zones before we acquired
+		 * cc->zone->lock. Once free here under the lock it cannot leave.
+		 */
+		if (unlikely(page_zone(page) != cc->zone))
+			goto isolate_fail;
+
 		/* Found a free page, will break it into order-0 pages */
 		order = buddy_order(page);
 		isolated = __isolate_free_page(page, order);
@@ -974,6 +981,10 @@ isolate_migratepages_block(struct compact_control *cc, unsigned long low_pfn,
 				low_pfn += (1UL << order) - 1;
 			goto isolate_fail;
 		}
+
+		/* Skip pageblocks that moved to another zone while scanning. */
+		if (unlikely(page_zone(page) != cc->zone))
+			goto isolate_fail;
 
 		/*
 		 * Check may be lockless but that's ok as we recheck later.
@@ -2082,9 +2093,11 @@ static enum compact_result __compact_finished(struct compact_control *cc)
 		 * Mark that the PG_migrate_skip information should be cleared
 		 * by kswapd when it goes to sleep. kcompactd does not set the
 		 * flag itself as the decision to be clear should be directly
-		 * based on an allocation request.
+		 * based on an allocation request. ZONE_PKS is the exception:
+		 * its allocations are order 0 and never compact directly, so
+		 * without this its skip marks would never be cleared.
 		 */
-		if (cc->direct_compaction)
+		if (cc->direct_compaction || zone_is_pks(cc->zone))
 			cc->zone->compact_blockskip_flush = true;
 
 		if (cc->whole_zone)
@@ -2828,6 +2841,8 @@ static bool kcompactd_node_suitable(pg_data_t *pgdat)
 
 		if (!populated_zone(zone))
 			continue;
+		if (zone_is_pks(zone) && zone_idx(zone) != highest_zoneidx)
+			continue;
 
 		if (compaction_suitable(zone, pgdat->kcompactd_max_order, 0,
 					highest_zoneidx) == COMPACT_CONTINUE)
@@ -2862,6 +2877,8 @@ static void kcompactd_do_work(pg_data_t *pgdat)
 
 		zone = &pgdat->node_zones[zoneid];
 		if (!populated_zone(zone))
+			continue;
+		if (zone_is_pks(zone) && zone_idx(zone) != cc.highest_zoneidx)
 			continue;
 
 		if (compaction_deferred(zone, cc.order))
