@@ -64,6 +64,17 @@ int __init pks_place_init(void);
 void pks_place_info(struct pks_place_info *info);
 const struct attribute *pks_place_extra_attr(void);
 
+/* fault.c */
+enum pks_insn_class {
+	PKS_INSN_STORE,		/* a move to memory */
+	PKS_INSN_STRING,	/* movs, stos */
+	PKS_INSN_RMW,		/* add, or, adc, sbb, and, sub, xor to memory */
+	PKS_INSN_OTHER,		/* anything else, and anything locked */
+	PKS_NR_INSN_CLASSES,
+};
+
+extern const char * const pks_insn_class_names[PKS_NR_INSN_CLASSES];
+
 /* scope.c */
 extern const char * const pks_site_names[PKS_NR_SITES];
 unsigned long pks_scope_count(enum pcache_pks_site site);

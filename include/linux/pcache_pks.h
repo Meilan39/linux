@@ -231,6 +231,10 @@ static inline void pcache_pks_scope_end(struct pcache_pks_scope *scope)
 	}
 }
 
+struct pt_regs;
+bool pcache_pks_fault_callback(struct pt_regs *regs, unsigned long address,
+			       bool write);
+
 static inline void pcache_pks_zero_user_segment(struct page *page,
 						unsigned int start,
 						unsigned int end,
