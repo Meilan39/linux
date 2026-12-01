@@ -64,6 +64,11 @@ int __init pks_place_init(void);
 void pks_place_info(struct pks_place_info *info);
 const struct attribute *pks_place_extra_attr(void);
 
+/* scope.c */
+extern const char * const pks_site_names[PKS_NR_SITES];
+unsigned long pks_scope_count(enum pcache_pks_site site);
+unsigned long pks_scope_total(void);
+
 /* alias.c: the write alias, and the primitives that tag and flush */
 int pks_alias_init(void);
 void pks_alias_exit(void);

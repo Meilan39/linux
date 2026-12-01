@@ -105,6 +105,14 @@ PKS_INFO_KB_ATTR(free_kb, free_pages);
 PKS_STAT_ATTR(tag_ops, PKS_STAT_TAG);
 PKS_STAT_ATTR(untag_ops, PKS_STAT_UNTAG);
 PKS_STAT_ATTR(tlb_flushes, PKS_STAT_FLUSH);
+PKS_STAT_ATTR(refused_grants, PKS_STAT_REFUSED);
+
+static ssize_t scope_count_show(struct kobject *kobj,
+				struct kobj_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%lu\n", pks_scope_total());
+}
+static struct kobj_attribute scope_count_attr = __ATTR_RO(scope_count);
 
 static struct attribute *pcache_pks_attrs[] = {
 	&backend_attr.attr,
@@ -113,6 +121,8 @@ static struct attribute *pcache_pks_attrs[] = {
 	&tag_ops_attr.attr,
 	&untag_ops_attr.attr,
 	&tlb_flushes_attr.attr,
+	&scope_count_attr.attr,
+	&refused_grants_attr.attr,
 	NULL,
 };
 
