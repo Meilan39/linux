@@ -20,6 +20,9 @@ extern unsigned long pcache_pks_alias_delta;
 #define PKS_BLOCK_ORDER		(PMD_SHIFT - PAGE_SHIFT)
 #define PKS_BLOCK_PAGES		(1UL << PKS_BLOCK_ORDER)
 
+extern unsigned long *pcache_pks_page_map;
+extern unsigned long pcache_pks_max_pfn;
+
 /* Is page-cache protection active on this boot? */
 static inline bool pcache_pks_is_enabled(void)
 {
@@ -27,14 +30,20 @@ static inline bool pcache_pks_is_enabled(void)
 }
 
 /*
- * Is @page protected? A protected page carries PKS_KEY_PAGE_CACHE in the
- * direct map on every CPU and has a write alias. Which pages those are is up
- * to the placement backend, which replaces this test with its own; without a
- * backend, no page is.
+ * Is @page protected? Per-page tagging sets the bit of a page frame only after
+ * it has tagged the page and flushed every CPU, so a page that is handed out
+ * with its bit set carries PKS_KEY_PAGE_CACHE and has a write alias. It clears
+ * the bit only after the key is off again and flushed, so a page reaches the
+ * buddy allocator only untagged.
  */
 static inline bool pcache_pks_page(const struct page *page)
 {
-	return false;
+	unsigned long pfn;
+
+	if (!pcache_pks_is_enabled())
+		return false;
+	pfn = page_to_pfn(page);
+	return pfn < pcache_pks_max_pfn && test_bit(pfn, pcache_pks_page_map);
 }
 
 /*
