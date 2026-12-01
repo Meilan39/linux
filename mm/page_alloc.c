@@ -43,6 +43,7 @@
 #include <linux/vmalloc.h>
 #include <linux/vmstat.h>
 #include <linux/mempolicy.h>
+#include <linux/pcache_pks_page.h>
 #include <linux/memremap.h>
 #include <linux/stop_machine.h>
 #include <linux/random.h>
@@ -1634,7 +1635,8 @@ static void __free_pages_ok(struct page *page, unsigned int order,
 	__count_vm_events(PGFREE, 1 << order);
 }
 
-void __free_pages_core(struct page *page, unsigned int order)
+static void __free_pages_core_fpi(struct page *page, unsigned int order,
+				  fpi_t fpi_flags)
 {
 	unsigned int nr_pages = 1 << order;
 	struct page *p = page;
@@ -1655,13 +1657,30 @@ void __free_pages_core(struct page *page, unsigned int order)
 	set_page_count(p, 0);
 
 	atomic_long_add(nr_pages, &page_zone(page)->managed_pages);
+	__free_pages_ok(page, order, fpi_flags);
+}
 
+void __free_pages_core(struct page *page, unsigned int order)
+{
 	/*
 	 * Bypass PCP and place fresh pages right to the tail, primarily
 	 * relevant for memory onlining.
 	 */
-	__free_pages_ok(page, order, FPI_TO_TAIL | FPI_SKIP_KASAN_POISON);
+	__free_pages_core_fpi(page, order, FPI_TO_TAIL | FPI_SKIP_KASAN_POISON);
 }
+
+#ifdef CONFIG_PCACHE_PKS
+/*
+ * Give a block that ZONE_PKS took from its zone back to the zone it is in
+ * now, counted as managed again. Unlike __free_pages_core(), put it at the
+ * head of the free list, so that the next promotion or allocation reuses it
+ * rather than tagging, and splitting the direct map of, other memory.
+ */
+void pks_free_zone_block(struct page *page, unsigned int order)
+{
+	__free_pages_core_fpi(page, order, FPI_SKIP_KASAN_POISON);
+}
+#endif
 
 #ifdef CONFIG_NUMA
 
@@ -1770,6 +1789,10 @@ void set_zone_contiguous(struct zone *zone)
 {
 	unsigned long block_start_pfn = zone->zone_start_pfn;
 	unsigned long block_end_pfn;
+
+	/* Pageblocks move dynamically between node zones when PKS is active. */
+	if (pcache_pks_is_enabled())
+		return;
 
 	block_end_pfn = ALIGN(block_start_pfn + 1, pageblock_nr_pages);
 	for (; block_start_pfn < zone_end_pfn(zone);
@@ -4371,6 +4394,27 @@ out:
 	return page;
 }
 
+/* Move blocks into ZONE_PKS from the nearest permitted node, then retry. */
+static struct page *
+__alloc_pages_direct_promote(gfp_t gfp_mask, unsigned int order,
+			     unsigned int alloc_flags,
+			     const struct alloc_context *ac)
+{
+	struct zoneref *z;
+	struct zone *zone;
+
+	for_each_zone_zonelist_nodemask(zone, z, ac->zonelist,
+					ac->highest_zoneidx, ac->nodemask) {
+		if (cpusets_enabled() && (alloc_flags & ALLOC_CPUSET) &&
+		    !__cpuset_zone_allowed(zone, gfp_mask))
+			continue;
+		if (pks_zone_grow(zone, gfp_mask))
+			return get_page_from_freelist(gfp_mask, order,
+						      alloc_flags, ac);
+	}
+	return NULL;
+}
+
 /*
  * Maximum number of compaction retries with a progress before OOM
  * killer is consider as the only way to move forward.
@@ -5050,6 +5094,14 @@ retry:
 	/* Avoid recursion of direct reclaim */
 	if (current->flags & PF_MEMALLOC)
 		goto nopage;
+
+	/* Protected allocations grow ZONE_PKS before reclaiming inside it. */
+	if (gfp_mask & __GFP_PKS) {
+		page = __alloc_pages_direct_promote(gfp_mask, order,
+						    alloc_flags, ac);
+		if (page)
+			goto got_pg;
+	}
 
 	/* Try direct reclaim and then allocating */
 	page = __alloc_pages_direct_reclaim(gfp_mask, order, alloc_flags, ac,

@@ -80,7 +80,16 @@ void unmap_page_range(struct mmu_gather *tlb,
 			     struct zap_details *details);
 
 #ifdef CONFIG_PCACHE_PKS
+bool pks_zone_grow(struct zone *zone, gfp_t gfp);
+void pks_zone_wake(struct zone *zone);
 void pks_update_zone_wmarks(struct zone *zone);
+void pks_free_zone_block(struct page *page, unsigned int order);
+#else
+static inline bool pks_zone_grow(struct zone *zone, gfp_t gfp)
+{
+	return false;
+}
+static inline void pks_zone_wake(struct zone *zone) {}
 #endif
 
 void page_cache_ra_order(struct readahead_control *, struct file_ra_state *,

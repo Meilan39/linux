@@ -63,16 +63,16 @@ struct pcache_pks_scope {
 
 /*
  * A filesystem marks the mapping of a file whose page cache is to be
- * protected. How the mark is kept is up to the placement backend, which
- * replaces these two; without a backend, no mapping is protected.
+ * protected. Its pages are then allocated with __GFP_PKS, from ZONE_PKS.
  */
 static inline void mapping_set_pks_protected(struct address_space *mapping)
 {
+	mapping->gfp_mask |= __GFP_PKS;
 }
 
 static inline bool mapping_pks_protected(const struct address_space *mapping)
 {
-	return false;
+	return mapping->gfp_mask & __GFP_PKS;
 }
 
 /* Does @mapping keep its page cache in protected pages? */

@@ -23,14 +23,14 @@ static inline bool pcache_pks_is_enabled(void)
 }
 
 /*
- * Is @page protected? A protected page carries PKS_KEY_PAGE_CACHE in the
- * direct map on every CPU and has a write alias. Which pages those are is up
- * to the placement backend, which replaces this test with its own; without a
- * backend, no page is.
+ * Is @page protected? Every page whose zone is ZONE_PKS carries
+ * PKS_KEY_PAGE_CACHE in the direct map on every CPU and has a write alias:
+ * blocks enter ZONE_PKS only after tagging and flushing, and leave it before
+ * keys are cleared. While a caller holds a reference the answer is stable.
  */
 static inline bool pcache_pks_page(const struct page *page)
 {
-	return false;
+	return pcache_pks_is_enabled() && page_zonenum(page) == ZONE_PKS;
 }
 
 /*
