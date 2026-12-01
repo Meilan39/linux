@@ -16,6 +16,10 @@
 DECLARE_STATIC_KEY_FALSE(pcache_pks_enabled);
 extern unsigned long pcache_pks_alias_delta;
 
+/* The unit in which a block-based allocator tags memory: one PMD. */
+#define PKS_BLOCK_ORDER		(PMD_SHIFT - PAGE_SHIFT)
+#define PKS_BLOCK_PAGES		(1UL << PKS_BLOCK_ORDER)
+
 /* Is page-cache protection active on this boot? */
 static inline bool pcache_pks_is_enabled(void)
 {

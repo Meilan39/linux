@@ -67,6 +67,7 @@
 #include <linux/page_table_check.h>
 #include <linux/kthread.h>
 #include <linux/memcontrol.h>
+#include <linux/pcache_pks.h>
 #include <linux/ftrace.h>
 #include <linux/lockdep.h>
 #include <linux/nmi.h>
@@ -3423,6 +3424,12 @@ void free_unref_page(struct page *page, unsigned int order)
 	if (!free_unref_page_prepare(page, pfn, order))
 		return;
 
+	/* A protected page goes back to the allocator it came from. */
+	if (unlikely(!order && pcache_pks_page(page))) {
+		pcache_pks_recycle_page(page);
+		return;
+	}
+
 	/*
 	 * We only track unmovable, reclaimable and movable on pcp lists.
 	 * Place ISOLATE pages on the isolated list because they are being
@@ -3459,6 +3466,12 @@ void free_unref_page_list(struct list_head *list)
 		unsigned long pfn = page_to_pfn(page);
 		if (!free_unref_page_prepare(page, pfn, 0)) {
 			list_del(&page->lru);
+			continue;
+		}
+
+		if (unlikely(pcache_pks_page(page))) {
+			list_del(&page->lru);
+			pcache_pks_recycle_page(page);
 			continue;
 		}
 
@@ -8988,9 +9001,12 @@ struct page *has_unmovable_pages(struct zone *zone, struct page *page,
 		 * Both, bootmem allocations and memory holes are marked
 		 * PG_reserved and are unmovable. We can even have unmovable
 		 * allocations inside ZONE_MOVABLE, for example when
-		 * specifying "movablecore".
+		 * specifying "movablecore". So are protected pages, which
+		 * belong to an allocator that never gives them up, in use or
+		 * free: memory offline and alloc_contig_range() would wait
+		 * for them forever.
 		 */
-		if (PageReserved(page))
+		if (PageReserved(page) || unlikely(pcache_pks_page(page)))
 			return page;
 
 		/*

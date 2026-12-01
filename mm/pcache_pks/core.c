@@ -63,6 +63,21 @@ const struct attribute * __weak pks_place_extra_attr(void)
 	return NULL;
 }
 
+/*
+ * Without a backend no mapping is protected, so the page cache never calls
+ * these, and pcache_pks_page() is false for every page the allocator frees.
+ */
+struct folio * __weak pcache_pks_alloc_folio(gfp_t gfp, unsigned int order)
+{
+	return NULL;
+}
+EXPORT_SYMBOL_GPL(pcache_pks_alloc_folio);
+
+void __weak pcache_pks_recycle_page(struct page *page)
+{
+	WARN_ON_ONCE(1);
+}
+
 unsigned long pks_stat_read(enum pks_stat_item item)
 {
 	unsigned long sum = 0;

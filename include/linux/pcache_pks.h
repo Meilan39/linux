@@ -63,17 +63,23 @@ struct pcache_pks_scope {
 
 /*
  * A filesystem marks the mapping of a file whose page cache is to be
- * protected. How the mark is kept is up to the placement backend, which
- * replaces these two; without a backend, no mapping is protected.
+ * protected. Its folios are then allocated by pcache_pks_alloc_folio(), from
+ * the private allocator of the placement backend, and go back to it through
+ * pcache_pks_recycle_page() when they are freed.
  */
 static inline void mapping_set_pks_protected(struct address_space *mapping)
 {
+	/* Atomic: a filesystem may call this on an inode that is in use. */
+	set_bit(AS_PKS_PROTECTED, &mapping->flags);
 }
 
 static inline bool mapping_pks_protected(const struct address_space *mapping)
 {
-	return false;
+	return test_bit(AS_PKS_PROTECTED, &mapping->flags);
 }
+
+struct folio *pcache_pks_alloc_folio(gfp_t gfp, unsigned int order);
+void pcache_pks_recycle_page(struct page *page);
 
 /* Does @mapping keep its page cache in protected pages? */
 static inline bool pcache_pks_mapping(const struct address_space *mapping)
@@ -313,6 +319,16 @@ static inline void mapping_set_pks_protected(struct address_space *mapping)
 static inline bool mapping_pks_protected(const struct address_space *mapping)
 {
 	return false;
+}
+
+static inline struct folio *pcache_pks_alloc_folio(gfp_t gfp,
+						   unsigned int order)
+{
+	return NULL;
+}
+
+static inline void pcache_pks_recycle_page(struct page *page)
+{
 }
 
 static inline bool pcache_pks_mapping(const struct address_space *mapping)
