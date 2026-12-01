@@ -20,6 +20,9 @@ extern unsigned long pcache_pks_alias_delta;
 #define PKS_BLOCK_ORDER		(PMD_SHIFT - PAGE_SHIFT)
 #define PKS_BLOCK_PAGES		(1UL << PKS_BLOCK_ORDER)
 
+extern unsigned long *pcache_pks_static_map;
+extern unsigned long pcache_pks_static_nr_blocks;
+
 /* Is page-cache protection active on this boot? */
 static inline bool pcache_pks_is_enabled(void)
 {
@@ -27,14 +30,20 @@ static inline bool pcache_pks_is_enabled(void)
 }
 
 /*
- * Is @page protected? A protected page carries PKS_KEY_PAGE_CACHE in the
- * direct map on every CPU and has a write alias. Which pages those are is up
- * to the placement backend, which replaces this test with its own; without a
- * backend, no page is.
+ * Is @page protected? The static pool tags its blocks and flushes every CPU
+ * before it sets their bits, and never clears a bit again, so a set bit means
+ * that every page of the block carries PKS_KEY_PAGE_CACHE and has a write
+ * alias.
  */
 static inline bool pcache_pks_page(const struct page *page)
 {
-	return false;
+	unsigned long idx;
+
+	if (!pcache_pks_is_enabled())
+		return false;
+	idx = page_to_pfn(page) >> PKS_BLOCK_ORDER;
+	return idx < pcache_pks_static_nr_blocks &&
+	       test_bit(idx, pcache_pks_static_map);
 }
 
 /*
