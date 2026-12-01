@@ -4484,11 +4484,17 @@ void wakeup_kswapd(struct zone *zone, gfp_t gfp_flags, int order,
 	pg_data_t *pgdat;
 	enum zone_type curr_idx;
 
-	if (!managed_zone(zone))
+	if (!managed_zone(zone) && !zone_is_pks(zone))
 		return;
 
 	if (!cpuset_zone_allowed(zone, gfp_flags))
 		return;
+
+	/* ZONE_PKS is refilled by promoting whole blocks, not reclaimed. */
+	if (zone_is_pks(zone)) {
+		pks_zone_wake(zone);
+		return;
+	}
 
 	pgdat = zone->zone_pgdat;
 	curr_idx = READ_ONCE(pgdat->kswapd_highest_zoneidx);
